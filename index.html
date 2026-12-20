@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meteo Clusone & Alta Val Seriana</title>
+  <meta name="description" content="Web app meteo leggera e open source dedicata a Clusone (BG) e all'Alta Val Seriana, con previsioni Open-Meteo e radar precipitazioni live." />
+  <meta name="theme-color" content="#0f172a" id="theme-color-meta" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              900: '#0c4a6e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="cloud-sun" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Meteo Clusone</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Altopiano &amp; Alta Val Seriana</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="refresh-btn" title="Aggiorna dati" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Aggiorna dati">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button id="theme-toggle" title="Cambia tema" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Cambia tema">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Località Selector -->
+    <div class="max-w-5xl mx-auto px-4 pb-3 overflow-x-auto no-scrollbar">
+      <div id="location-pills" class="flex items-center gap-2 w-max">
+        <!-- Popolato da JS -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
+    <!-- Banner in costruzione (discreto) -->
+    <div class="flex items-center gap-2.5 text-xs sm:text-sm bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3.5 py-2.5">
+      <i data-lucide="construction" class="w-4 h-4 shrink-0"></i>
+      <span><strong>App in costruzione:</strong> i dati previsionali provengono da modelli numerici (Open-Meteo). Stiamo valutando l'integrazione con le stazioni locali ufficiali ARPA Lombardia.</span>
+    </div>
+
+    <!-- Error state -->
+    <div id="error-box" class="hidden bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 rounded-xl p-4 text-sm"></div>
+
+    <!-- Current Weather Hero Card -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div id="current-icon-wrap" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-100 flex items-center justify-center shrink-0">
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin"></i>
+          </div>
+          <div>
+            <div class="flex items-baseline gap-2">
+              <span id="current-temp" class="text-4xl sm:text-5xl font-bold tracking-tight">--°</span>
+              <span id="current-feels" class="text-sm text-slate-500 dark:text-slate-400">Percepita --°</span>
+            </div>
+            <p id="current-desc" class="text-base font-medium text-slate-700 dark:text-slate-200 mt-0.5">Caricamento...</p>
+            <p id="current-meta" class="text-xs text-slate-500 dark:text-slate-400 mt-1">--</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+            <div class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs">
+              <i data-lucide="droplets" class="w-3.5 h-3.5"></i> Umidità
+            </div>
+            <p id="stat-humidity" class="font-semibold mt-1">--%</p>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+            <div class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs">
+              <i data-lucide="wind" class="w-3.5 h-3.5"></i> Vento
+            </div>
+            <p id="stat-wind" class="font-semibold mt-1">-- km/h</p>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+            <div class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs">
+              <i data-lucide="cloud-rain" class="w-3.5 h-3.5"></i> Pioggia
+            </div>
+            <p id="stat-precip" class="font-semibold mt-1">-- mm</p>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+            <div class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs">
+              <i data-lucide="gauge" class="w-3.5 h-3.5"></i> Pressione
+            </div>
+            <p id="stat-pressure" class="font-semibold mt-1">-- hPa</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hourly Forecast (Next 24h) -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <i data-lucide="clock" class="w-4 h-4"></i> Prossime 24 ore
+        </h2>
+      </div>
+      <div id="hourly-list" class="flex gap-2.5 overflow-x-auto pb-2 no-scrollbar">
+        <!-- Popolato da JS -->
+      </div>
+    </section>
+
+    <!-- Two Column: 7-Day Forecast & Radar Map -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- 7-Day Forecast -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-3">
+          <i data-lucide="calendar-days" class="w-4 h-4"></i> Prossimi 7 giorni
+        </h2>
+        <div id="daily-list" class="divide-y divide-slate-100 dark:divide-slate-800">
+          <!-- Popolato da JS -->
+        </div>
+      </section>
+
+      <!-- Radar Precipitazioni -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="radar" class="w-4 h-4"></i> Radar precipitazioni
+          </h2>
+          <span id="radar-time" class="text-xs text-slate-500 dark:text-slate-400">Live</span>
+        </div>
+        <div id="radar-map" class="w-full h-72 lg:h-full min-h-[260px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 z-10"></div>
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
+          Mappa: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">OpenStreetMap</a> (ODbL) &middot; Layer radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">RainViewer</a>
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="mt-8 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
+    <div class="max-w-5xl mx-auto px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+      <p class="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
+        <i data-lucide="wrench" class="w-3.5 h-3.5"></i>
+        App in costruzione &mdash; potrebbero esserci aggiornamenti e miglioramenti continui
+      </p>
+      <p>
+        Dati previsionali: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">Open-Meteo</a> (CC BY 4.0)
+        &middot; Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">RainViewer</a>
+        &middot; Mappa: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">OpenStreetMap</a> (ODbL)
+      </p>
+      <p class="text-[11px] text-slate-400 dark:text-slate-500">
+        Dati a solo scopo informativo, basati su modelli previsionali: non sostituiscono i bollettini ufficiali della Protezione Civile.
+      </p>
+      <p>
+        &copy; 2026 Alessio Zanni &middot; Codice rilasciato sotto
+        <a href="LICENSE" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">Licenza MIT</a>
+        &middot;
+        <a href="https://github.com/superlex86/meteo-clusone" target="_blank" rel="noopener noreferrer" class="underline hover:text-brand-600 dark:hover:text-brand-400">Codice sorgente su GitHub</a>
+      </p>
+    </div>
+  </footer>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="locations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

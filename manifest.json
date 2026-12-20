@@ -1,0 +1,18 @@
+{
+  "name": "Meteo Clusone & Alta Val Seriana",
+  "short_name": "Meteo Clusone",
+  "description": "Web app meteo leggera e open source dedicata a Clusone (BG) e dintorni.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0284c7",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
