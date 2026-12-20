@@ -6,7 +6,7 @@ Web app meteo leggera, open source e installabile come **PWA** (Progressive Web 
 
 ## Funzionalità principali
 - **10 località preconfigurate:** Clusone, Rovetta, Castione della Presolana, Fino del Monte, Onore, Songavazzo, Cerete, Parre, Ardesio e Monte Pora (con salvataggio dell'ultima scelta).
-- **Dati meteo in tempo reale** tramite [Open-Meteo API](https://open-meteo.com/): condizioni attuali, previsioni orarie (24 ore) e settimanali (7 giorni).
+- **Dati meteo in tempo reale** tramite [Open-Meteo API](https://open-meteo.com/) (con quota `elevation`, raffiche, neve e zero termico) e integrazione delle stazioni locali **ARPA Lombardia** (`647i-nhxk`) per temperatura e pioggia reali quando disponibili.
 - **Radar precipitazioni live** basato su [Leaflet](https://leafletjs.com/) e [RainViewer API](https://www.rainviewer.com/).
 - **Tema chiaro/scuro** automatico o manuale.
 - **Pronta per GitHub Pages e PWA** (include `manifest.json`, `sw.js` e icona SVG).
@@ -38,9 +38,10 @@ Il **codice sorgente** di questo progetto è rilasciato sotto **Licenza MIT** (v
 | :--- | :--- | :--- |
 | **[Open-Meteo](https://open-meteo.com/)** | Modelli previsionali (attuali, 24h, 7gg) | Dati sotto **CC BY 4.0**, piano gratuito per uso **non commerciale** |
 | **[RainViewer](https://www.rainviewer.com/)** | Layer radar precipitazioni | API pubblica gratuita con **attribuzione obbligatoria** |
+| **[ARPA Lombardia (Open Data)](https://www.dati.lombardia.it/)** | Rilevazioni a terra (`647i-nhxk`, filtri `VA` e `-9999`) | **CC BY 4.0** |
 | **[OpenStreetMap](https://www.openstreetmap.org/copyright)** | Mappa base | **ODbL** (Open Database License) |
 
-> *Nota per sviluppi futuri:* si sta valutando l'integrazione dei dati ufficiali a terra di **ARPA Lombardia (Open Data)** sotto licenza **CC BY 4.0** per affiancare alle previsioni le rilevazioni reali delle stazioni in valle.
+> *Nota su ARPA Lombardia:* i dataset regionali usano l'ora solare e possono avere ritardi o stati non validi (`VA` è l'unico accettato); in assenza di un dato fresco l'app mostra automaticamente la stima Open-Meteo.
 
 ## Disclaimer
 I dati mostrati hanno **solo scopo informativo** e derivano da modelli numerici previsionali (non sostituiscono i bollettini ufficiali della Protezione Civile o degli enti preposti). Il software è fornito *"così com'è"* (*AS IS*), senza alcuna garanzia.

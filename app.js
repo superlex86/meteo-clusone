@@ -83,7 +83,7 @@ async function fetchWeather(loc, forceRefresh = false) {
     const { timestamp, data } = JSON.parse(cached);
     const isFresh = (Date.now() - timestamp) < 15 * 60 * 1000;
     if (isFresh) {
-      renderAll(data, loc);
+      renderAll(data, loc, timestamp);
       return;
     }
   }
@@ -106,16 +106,14 @@ async function fetchWeather(loc, forceRefresh = false) {
     const arpaData = await fetchArpa(loc);
     data.arpa = arpaData;
 
-    localStorage.setItem(cacheKey, JSON.stringify({
-      timestamp: Date.now(),
-      data: data
-    }));
+    const payload = { timestamp: Date.now(), data: data };
+    localStorage.setItem(cacheKey, JSON.stringify(payload));
 
-    renderAll(data, loc);
+    renderAll(data, loc, payload.timestamp);
   } catch (err) {
     if (cached) {
-      const { data } = JSON.parse(cached);
-      renderAll(data, loc);
+      const { timestamp, data } = JSON.parse(cached);
+      renderAll(data, loc, timestamp);
       errorBox.textContent = 'Dati non aggiornati. Visualizzazione ultima rilevazione disponibile.';
       errorBox.classList.remove('hidden');
     } else {
@@ -153,14 +151,14 @@ async function fetchArpa(loc) {
   }
 }
 
-function renderAll(data, loc) {
-  renderCurrent(data.current, loc, data.arpa);
+function renderAll(data, loc, timestamp = Date.now()) {
+  renderCurrent(data.current, loc, data.arpa, timestamp);
   renderHourly(data.hourly);
   renderDaily(data.daily);
   lucide.createIcons();
 }
 
-function renderCurrent(cur, loc, arpa = null) {
+function renderCurrent(cur, loc, arpa = null, timestamp = Date.now()) {
   const wmo = getWmo(cur.weather_code);
   
   // Se abbiamo dato ARPA fresco (ultime 2 ore), lo preferiamo per la temperatura reale
@@ -182,16 +180,18 @@ function renderCurrent(cur, loc, arpa = null) {
     ? `${wmo.label} <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] uppercase font-bold tracking-wider">Rilevato ARPA</span>`
     : wmo.label;
   
-  const cacheKey = `meteo_cache_${loc.id}`;
-  const cached = JSON.parse(localStorage.getItem(cacheKey));
-  const updateTime = new Date(cached.timestamp).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const updateTime = new Date(timestamp).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   
   document.getElementById('current-meta').textContent = `${loc.name} (${loc.alt} m s.l.m.) · Aggiornato alle ${updateTime}`;
   document.getElementById('current-icon-wrap').innerHTML = `<i data-lucide="${wmo.icon}" class="w-9 h-9 sm:w-11 sm:h-11"></i>`;
 
   document.getElementById('stat-humidity').textContent = `${cur.relative_humidity_2m}%`;
   document.getElementById('stat-wind').textContent = `${Math.round(cur.wind_speed_10m)} km/h`;
-  document.getElementById('stat-precip').textContent = `${cur.precipitation.toFixed(1)} mm`;
+  if (arpa && arpa.precip !== undefined && !Number.isNaN(arpa.precip)) {
+    document.getElementById('stat-precip').innerHTML = `${arpa.precip.toFixed(1)} <span class="text-[10px] text-emerald-600 dark:text-emerald-400">ARPA</span> mm`;
+  } else {
+    document.getElementById('stat-precip').textContent = `${cur.precipitation.toFixed(1)} mm`;
+  }
   document.getElementById('stat-pressure').textContent = `${Math.round(cur.pressure_msl)} hPa`;
   
   // Aggiunta raffiche se rilevanti
@@ -382,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('refresh-btn').addEventListener('click', () => {
-    fetchWeather(currentLocation);
+    fetchWeather(currentLocation, true);
     loadRadar();
   });
 
