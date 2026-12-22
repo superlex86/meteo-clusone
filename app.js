@@ -364,6 +364,16 @@ function animateRadar() {
 
 // Register Service Worker for PWA
 if ('serviceWorker' in navigator) {
+  // Quando una nuova versione del service worker prende il controllo, ricarica una volta
+  // per mostrare subito i file aggiornati (solo se c'era già una versione installata)
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
