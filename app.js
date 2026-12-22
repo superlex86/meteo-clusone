@@ -362,13 +362,11 @@ function renderCurrent(cur, loc, arpa = null, timestamp = Date.now(), correction
   const corrNote = correction?.applied ? ` · temperature corrette con la stazione ARPA ${correction.station}` : '';
   const forecastInfo = document.getElementById('forecast-info');
   if (forecastInfo) {
-    forecastInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH per i primi 5 giorni, poi modello Open-Meteo' + corrNote +
-      ' · % con la goccia = probabilità di pioggia';
+    forecastInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH per i primi 5 giorni, poi modello Open-Meteo' + corrNote;
   }
   const hourlyInfo = document.getElementById('hourly-info');
   if (hourlyInfo) {
-    hourlyInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH1 (griglia 1 km)' + corrNote +
-      ' · % con la goccia = probabilità di pioggia';
+    hourlyInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH1 (griglia 1 km)' + corrNote;
   }
   document.getElementById('current-icon-wrap').innerHTML = `<i data-lucide="${wmo.icon}" class="w-9 h-9 sm:w-11 sm:h-11"></i>`;
 
