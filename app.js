@@ -123,33 +123,63 @@ async function fetchWeather(loc, forceRefresh = false) {
   }
 }
 
+// ARPA Lombardia (dataset 647i-nhxk): un valore ogni 10 minuti, orari in ORA SOLARE
+// (UTC+1 tutto l'anno, senza fuso nel testo) e pubblicati con circa 2 ore di ritardo.
+// I sensori di precipitazione danno i mm caduti nei 10 minuti precedenti l'orario indicato.
+const ARPA_URL = 'https://www.dati.lombardia.it/resource/647i-nhxk.json';
+const ARPA_MAX_AGE_MIN = 180;
+
+function parseArpaTime(str) {
+  return new Date(str.replace(/\.\d+$/, '') + '+01:00');
+}
+
+async function fetchArpaRows(sensorId, limit) {
+  const res = await fetch(`${ARPA_URL}?idsensore=${sensorId}&$order=data%20desc&$limit=${limit}`);
+  if (!res.ok) throw new Error(`ARPA HTTP ${res.status}`);
+  const rows = await res.json();
+  return rows
+    .filter(r => r.stato === 'VA' && r.valore !== undefined && parseFloat(r.valore) > -9999)
+    .map(r => ({ time: parseArpaTime(r.data).getTime(), value: parseFloat(r.valore) }));
+}
+
 async function fetchArpa(loc) {
   if (!loc.arpaT) return null;
-  
-  try {
-    // Ultimo valore temperatura
-    const resT = await fetch(`https://dati.lombardia.it/resource/647i-nhxk.json?idsensore=${loc.arpaT}&\$order=data%20desc&\$limit=1`);
-    const dataT = await resT.json();
-    
-    // Ultimo valore pioggia (somma ultime 24h o ultimo valore significativo)
-    // Per semplicità ora prendiamo l'ultimo valore istantaneo
-    const resP = await fetch(`https://dati.lombardia.it/resource/647i-nhxk.json?idsensore=${loc.arpaP}&\$order=data%20desc&\$limit=1`);
-    const dataP = await resP.json();
+  const arpa = { station: loc.arpaName || null };
 
-    const arpa = {};
-    if (dataT.length > 0 && dataT[0].stato === 'VA' && dataT[0].valore !== '-9999') {
-      arpa.temp = parseFloat(dataT[0].valore);
-      arpa.time = dataT[0].data;
-    }
-    if (dataP.length > 0 && dataP[0].stato === 'VA' && dataP[0].valore !== '-9999') {
-      arpa.precip = parseFloat(dataP[0].valore);
-    }
-    
-    return Object.keys(arpa).length > 0 ? arpa : null;
-  } catch (e) {
-    return null;
+  const [tRes, pRes] = await Promise.allSettled([
+    fetchArpaRows(loc.arpaT, 6),
+    loc.arpaP ? fetchArpaRows(loc.arpaP, 144) : Promise.resolve([])
+  ]);
+
+  if (tRes.status === 'fulfilled' && tRes.value.length > 0) {
+    arpa.temp = tRes.value[0].value;
+    arpa.tempTime = tRes.value[0].time;
   }
+
+  if (pRes.status === 'fulfilled' && pRes.value.length > 0) {
+    const rows = pRes.value;
+    const last = rows[0].time;
+    const sumSince = minutes => rows
+      .filter(r => r.time > last - minutes * 60000)
+      .reduce((acc, r) => acc + r.value, 0);
+    arpa.rainTime = last;
+    arpa.rain1h = sumSince(60);
+    arpa.rain24h = sumSince(24 * 60);
+  }
+
+  return (arpa.temp !== undefined || arpa.rainTime !== undefined) ? arpa : null;
 }
+
+function isArpaFresh(time) {
+  return time !== undefined && (Date.now() - time) / 60000 < ARPA_MAX_AGE_MIN;
+}
+
+function formatClock(time) {
+  return new Date(time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+}
+
+// Codici WMO di pioggia/rovescio/temporale (esclusa la neve, che i pluviometri misurano male)
+const WMO_RAIN_CODES = new Set([51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 
 function renderAll(data, loc, timestamp = Date.now()) {
   renderCurrent(data.current, loc, data.arpa, timestamp);
@@ -159,37 +189,45 @@ function renderAll(data, loc, timestamp = Date.now()) {
 }
 
 function renderCurrent(cur, loc, arpa = null, timestamp = Date.now()) {
-  const wmo = getWmo(cur.weather_code);
-  
-  // Se abbiamo dato ARPA fresco (ultime 2 ore), lo preferiamo per la temperatura reale
-  let displayTemp = Math.round(cur.temperature_2m);
-  let isArpa = false;
-  
-  if (arpa && arpa.temp !== undefined) {
-    const arpaDate = new Date(arpa.time);
-    const diffMin = (new Date() - arpaDate) / 1000 / 60;
-    if (diffMin < 120) { // Fresco se < 2 ore (considerando anche ora solare/legale)
-      displayTemp = Math.round(arpa.temp);
-      isArpa = true;
-    }
+  let wmo = getWmo(cur.weather_code);
+  const badge = text => `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] uppercase font-bold tracking-wider align-middle">${text}</span>`;
+
+  // La descrizione (es. "Pioggia debole") viene dal modello Open-Meteo, non da ARPA.
+  // Se il pluviometro ARPA, con dato recente, non ha misurato pioggia nell'ultima ora,
+  // non mostriamo pioggia: il modello spesso la prevede quando non piove.
+  const rainFresh = arpa && isArpaFresh(arpa.rainTime);
+  let rainCorrected = false;
+  if (rainFresh && arpa.rain1h === 0 && WMO_RAIN_CODES.has(cur.weather_code)) {
+    wmo = getWmo(3);
+    rainCorrected = true;
   }
 
-  document.getElementById('current-temp').textContent = `${displayTemp}°`;
+  // Temperatura: preferiamo il dato misurato da ARPA se recente
+  let displayTemp = Math.round(cur.temperature_2m);
+  const tempFresh = arpa && arpa.temp !== undefined && isArpaFresh(arpa.tempTime);
+  if (tempFresh) displayTemp = Math.round(arpa.temp);
+
+  document.getElementById('current-temp').innerHTML = `${displayTemp}°` +
+    (tempFresh ? badge(`ARPA ${formatClock(arpa.tempTime)}`) : '');
   document.getElementById('current-feels').textContent = `Percepita ${Math.round(cur.apparent_temperature)}°`;
-  document.getElementById('current-desc').innerHTML = isArpa 
-    ? `${wmo.label} <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] uppercase font-bold tracking-wider">Rilevato ARPA</span>`
-    : wmo.label;
-  
-  const updateTime = new Date(timestamp).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-  
-  document.getElementById('current-meta').textContent = `${loc.name} (${loc.alt} m s.l.m.) · Aggiornato alle ${updateTime}`;
+  document.getElementById('current-desc').innerHTML = wmo.label +
+    (rainCorrected ? ` <span class="text-xs text-slate-500 dark:text-slate-400">(niente pioggia al pluviometro ARPA)</span>` : '');
+
+  const updateTime = formatClock(timestamp);
+  const stationInfo = (tempFresh || rainFresh) && arpa.station ? ` · Stazione ARPA: ${arpa.station}` : '';
+
+  document.getElementById('current-meta').textContent = `${loc.name} (${loc.alt} m s.l.m.) · Aggiornato alle ${updateTime}${stationInfo}`;
   document.getElementById('current-icon-wrap').innerHTML = `<i data-lucide="${wmo.icon}" class="w-9 h-9 sm:w-11 sm:h-11"></i>`;
 
   document.getElementById('stat-humidity').textContent = `${cur.relative_humidity_2m}%`;
   document.getElementById('stat-wind').textContent = `${Math.round(cur.wind_speed_10m)} km/h`;
-  if (arpa && arpa.precip !== undefined && !Number.isNaN(arpa.precip)) {
-    document.getElementById('stat-precip').innerHTML = `${arpa.precip.toFixed(1)} <span class="text-[10px] text-emerald-600 dark:text-emerald-400">ARPA</span> mm`;
+  const precipLabel = document.getElementById('stat-precip-label');
+  if (rainFresh) {
+    if (precipLabel) precipLabel.textContent = 'Pioggia 24h ARPA';
+    document.getElementById('stat-precip').innerHTML = `${arpa.rain24h.toFixed(1)} mm` +
+      `<span class="block text-[10px] font-normal text-slate-500 dark:text-slate-400">ultima ora ${arpa.rain1h.toFixed(1)} mm · alle ${formatClock(arpa.rainTime)}</span>`;
   } else {
+    if (precipLabel) precipLabel.textContent = 'Pioggia (modello)';
     document.getElementById('stat-precip').textContent = `${cur.precipitation.toFixed(1)} mm`;
   }
   document.getElementById('stat-pressure').textContent = `${Math.round(cur.pressure_msl)} hPa`;

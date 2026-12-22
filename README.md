@@ -41,7 +41,7 @@ Il **codice sorgente** di questo progetto è rilasciato sotto **Licenza MIT** (v
 | **[ARPA Lombardia (Open Data)](https://www.dati.lombardia.it/)** | Rilevazioni a terra (`647i-nhxk`, filtri `VA` e `-9999`) | **CC BY 4.0** |
 | **[OpenStreetMap](https://www.openstreetmap.org/copyright)** | Mappa base | **ODbL** (Open Database License) |
 
-> *Nota su ARPA Lombardia:* i dataset regionali usano l'ora solare e possono avere ritardi o stati non validi (`VA` è l'unico accettato); in assenza di un dato fresco l'app mostra automaticamente la stima Open-Meteo.
+> *Nota su ARPA Lombardia:* gli orari sono in ora solare (UTC+1 tutto l'anno) e i dati arrivano con circa 2 ore di ritardo; l'app li converte e li usa se hanno meno di 3 ore, scartando stati diversi da `VA` e valori `-9999`. La pioggia mostrata è la somma delle ultime 24 ore (e dell'ultima ora) del pluviometro. Se il pluviometro non ha misurato pioggia nell'ultima ora, l'app non mostra la pioggia prevista dal modello. Senza dati ARPA recenti l'app usa la stima Open-Meteo.
 
 ## Disclaimer
 I dati mostrati hanno **solo scopo informativo** e derivano da modelli numerici previsionali (non sostituiscono i bollettini ufficiali della Protezione Civile o degli enti preposti). Il software è fornito *"così com'è"* (*AS IS*), senza alcuna garanzia.
