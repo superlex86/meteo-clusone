@@ -423,7 +423,7 @@ function renderHourly(hourly) {
         ${snowLabel}
       </div>
       <div class="flex flex-col items-center gap-0.5">
-        <span class="text-[10px] text-sky-600 dark:text-sky-400">${prob}%</span>
+        <span class="flex items-center gap-0.5 text-[10px] text-sky-600 dark:text-sky-400" title="Probabilità di pioggia"><i data-lucide="droplet" class="w-2.5 h-2.5"></i>${prob}%</span>
         <span class="text-[9px] text-slate-400 dark:text-slate-500">❄️${flh}m</span>
       </div>
     `;
@@ -457,7 +457,7 @@ function renderDaily(daily) {
       <div class="flex items-center gap-2 flex-1 justify-center">
         <i data-lucide="${wmo.icon}" class="w-4 h-4 text-brand-600 dark:text-brand-100"></i>
         <div class="flex flex-col">
-          <span class="text-xs text-sky-600 dark:text-sky-400 w-9 text-right">${prob}%</span>
+          <span class="flex items-center justify-end gap-0.5 text-xs text-sky-600 dark:text-sky-400 w-12" title="Probabilità di pioggia"><i data-lucide="droplet" class="w-3 h-3"></i>${prob}%</span>
           ${snowIcon}
         </div>
       </div>
