@@ -76,7 +76,7 @@ function renderLocations() {
 
 // Fetch weather from Open-Meteo
 async function fetchWeather(loc, forceRefresh = false) {
-  const cacheKey = `meteo_cache_${loc.id}`;
+  const cacheKey = `meteo_cache_v2_${loc.id}`;
   const cached = localStorage.getItem(cacheKey);
   
   if (!forceRefresh && cached) {
@@ -95,16 +95,18 @@ async function fetchWeather(loc, forceRefresh = false) {
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_gusts_10m` +
     `&hourly=temperature_2m,precipitation_probability,weather_code,snowfall,freezing_level_height` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum` +
-    `&timezone=Europe%2FRome&forecast_days=7`;
+    `&models=${FORECAST_MODELS.join(',')}&timezone=Europe%2FRome&forecast_days=7`;
 
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    
-    // Integrazione ARPA
-    const arpaData = await fetchArpa(loc);
-    data.arpa = arpaData;
+    const data = mergeModels(await res.json());
+
+    // Integrazione ARPA: misure attuali + correzione locale della temperatura prevista
+    const [arpaRes, corrRes] = await Promise.allSettled([fetchArpa(loc), computeLocalCorrection(loc)]);
+    data.arpa = arpaRes.status === 'fulfilled' ? arpaRes.value : null;
+    data.correction = corrRes.status === 'fulfilled' ? corrRes.value : null;
+    applyLocalCorrection(data);
 
     const payload = { timestamp: Date.now(), data: data };
     localStorage.setItem(cacheKey, JSON.stringify(payload));
@@ -121,6 +123,146 @@ async function fetchWeather(loc, forceRefresh = false) {
       errorBox.classList.remove('hidden');
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Modelli di previsione
+// Verifica 20/09-21/12/2026 contro le stazioni ARPA di Clusone e Castione (prime 24 h di
+// ogni corsa): MeteoSwiss ICON-CH1 ha l'errore medio di temperatura più basso
+// (Clusone 0,96 °C contro 1,50 °C di ICON-D2, il modello che Open-Meteo usa di default).
+// meteoswiss_icon_seamless = ICON-CH1 (1 km, 33 h) poi ICON-CH2 (2 km, fino a 5 giorni).
+// Oltre i 5 giorni si usa best_match (ICON / ECMWF scelti da Open-Meteo).
+const FORECAST_MODELS = ['meteoswiss_icon_seamless', 'best_match'];
+
+// Open-Meteo con più modelli restituisce chiavi con suffisso (temperature_2m_<modello>).
+// Le uniamo: per ogni ora o giorno il primo modello della lista che ha un valore.
+// hourly.source / daily.source indicano il modello usato.
+function mergeModels(data) {
+  for (const section of ['hourly', 'daily']) {
+    const block = data[section];
+    if (!block) continue;
+    const merged = { time: block.time, source: block.time.map(() => null) };
+    const vars = new Set();
+    for (const key of Object.keys(block)) {
+      const model = FORECAST_MODELS.find(m => key.endsWith('_' + m));
+      if (model) vars.add(key.slice(0, -(model.length + 1)));
+    }
+    for (const v of vars) {
+      merged[v] = block.time.map((_, i) => {
+        for (const m of FORECAST_MODELS) {
+          const val = block[`${v}_${m}`]?.[i];
+          if (val !== null && val !== undefined) {
+            if (v === 'temperature_2m' || v === 'temperature_2m_max') merged.source[i] = m;
+            return val;
+          }
+        }
+        return null;
+      });
+    }
+    data[section] = merged;
+  }
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// Correzione locale della temperatura con la stazione ARPA (statistica, senza server)
+// 1. Errore tipico per ora del giorno: modello - misura ARPA negli ultimi CORR_DAYS giorni,
+//    alla posizione e quota della stazione. Corregge ad es. le notti di inversione a Clusone,
+//    dove il modello è sistematicamente troppo caldo.
+// 2. Scarto attuale: quanto il modello sbaglia ora rispetto al suo errore tipico; si somma
+//    alle prime ore e si smorza con costante CORR_TAU_H ore.
+// Nella verifica sulle stesse 13 settimane: errore medio ICON-CH1 a Castione 0,90 -> 0,79 °C
+// (0,72 nelle prime ore), a Clusone 1,01 -> 0,90 °C nelle prime ore.
+const CORR_DAYS = 14;
+const CORR_TAU_H = 4;
+const CORR_MIN_SAMPLES = 5;
+const CORR_MAX = 5;
+
+async function computeLocalCorrection(loc) {
+  if (!loc.arpaT || loc.arpaLat === undefined) return null;
+  const since = new Date(Date.now() - CORR_DAYS * 86400000 + 3600000); // ARPA: ora solare (UTC+1)
+  const sinceStr = since.toISOString().slice(0, 19);
+  const query = new URLSearchParams({
+    $select: 'data,valore,stato',
+    $where: `idsensore='${loc.arpaT}' AND data>'${sinceStr}'`,
+    $order: 'data asc',
+    $limit: '5000'
+  });
+  const arpaUrl = `${ARPA_URL}?${query}`;
+  const modelUrl = `https://api.open-meteo.com/v1/forecast?latitude=${loc.arpaLat}&longitude=${loc.arpaLon}` +
+    `&elevation=${loc.arpaAlt}&hourly=temperature_2m&models=${FORECAST_MODELS[0]}` +
+    `&past_days=${CORR_DAYS}&forecast_days=1&timezone=GMT&timeformat=unixtime`;
+
+  const [arpaRes, modelRes] = await Promise.all([fetch(arpaUrl), fetch(modelUrl)]);
+  if (!arpaRes.ok || !modelRes.ok) return null;
+  const rows = await arpaRes.json();
+  const model = await modelRes.json();
+
+  // Misure alle ore piene (epoch ms -> °C)
+  const obs = new Map();
+  for (const r of rows) {
+    if (r.stato !== 'VA' || r.valore === undefined || parseFloat(r.valore) <= -9999) continue;
+    const t = parseArpaTime(r.data).getTime();
+    if (t % 3600000 === 0) obs.set(t, parseFloat(r.valore));
+  }
+
+  const errors = [];
+  const temps = model.hourly?.temperature_2m || [];
+  model.hourly?.time.forEach((sec, i) => {
+    const t = sec * 1000;
+    if (obs.has(t) && temps[i] !== null) errors.push({ t, err: temps[i] - obs.get(t) });
+  });
+  if (errors.length < 24 * 3) return null;
+
+  const sums = Array(24).fill(0), counts = Array(24).fill(0);
+  for (const e of errors) {
+    const h = new Date(e.t).getUTCHours();
+    sums[h] += e.err; counts[h]++;
+  }
+  const allMean = errors.reduce((a, e) => a + e.err, 0) / errors.length;
+  const hourBias = sums.map((s, h) => counts[h] >= CORR_MIN_SAMPLES ? s / counts[h] : allMean);
+
+  const last = errors[errors.length - 1];
+  const anomaly = last.err - hourBias[new Date(last.t).getUTCHours()];
+
+  return { hourBias, anomaly, lastObsTime: last.t, samples: errors.length, station: loc.arpaName };
+}
+
+function correctionAt(corr, t) {
+  const h = new Date(t).getUTCHours();
+  const hoursAhead = Math.max(0, (t - corr.lastObsTime) / 3600000);
+  const delta = corr.hourBias[h] + corr.anomaly * Math.exp(-hoursAhead / CORR_TAU_H);
+  return Math.max(-CORR_MAX, Math.min(CORR_MAX, delta));
+}
+
+// Sottrae l'errore stimato dalla temperatura oraria (solo nelle ore del modello su cui è stato
+// stimato) e ricalcola minime e massime giornaliere da quei valori.
+function applyLocalCorrection(data) {
+  const corr = data.correction;
+  const hourly = data.hourly;
+  if (!corr || !hourly?.temperature_2m) return;
+  const offsetMs = (data.utc_offset_seconds || 0) * 1000;
+  const toEpoch = t => Date.parse(t + 'Z') - offsetMs;
+
+  hourly.temperature_2m_raw = hourly.temperature_2m.slice();
+  hourly.temperature_2m = hourly.temperature_2m.map((v, i) => {
+    if (v === null || hourly.source[i] !== FORECAST_MODELS[0]) return v;
+    return v - correctionAt(corr, toEpoch(hourly.time[i]));
+  });
+
+  const daily = data.daily;
+  if (!daily?.time) return;
+  daily.time.forEach((day, d) => {
+    const vals = hourly.temperature_2m.filter((v, i) =>
+      v !== null && hourly.time[i].startsWith(day) && hourly.source[i] === FORECAST_MODELS[0]);
+    if (vals.length === 24) {
+      daily.temperature_2m_min[d] = Math.min(...vals);
+      daily.temperature_2m_max[d] = Math.max(...vals);
+      daily.corrected = daily.corrected || [];
+      daily.corrected[d] = true;
+    }
+  });
+  corr.applied = true;
 }
 
 // ARPA Lombardia (dataset 647i-nhxk): un valore ogni 10 minuti, orari in ORA SOLARE
@@ -182,13 +324,13 @@ function formatClock(time) {
 const WMO_RAIN_CODES = new Set([51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 
 function renderAll(data, loc, timestamp = Date.now()) {
-  renderCurrent(data.current, loc, data.arpa, timestamp);
+  renderCurrent(data.current, loc, data.arpa, timestamp, data.correction);
   renderHourly(data.hourly);
   renderDaily(data.daily);
   lucide.createIcons();
 }
 
-function renderCurrent(cur, loc, arpa = null, timestamp = Date.now()) {
+function renderCurrent(cur, loc, arpa = null, timestamp = Date.now(), correction = null) {
   let wmo = getWmo(cur.weather_code);
   const badge = text => `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] uppercase font-bold tracking-wider align-middle">${text}</span>`;
 
@@ -217,6 +359,17 @@ function renderCurrent(cur, loc, arpa = null, timestamp = Date.now()) {
   const stationInfo = (tempFresh || rainFresh) && arpa.station ? ` · Stazione ARPA: ${arpa.station}` : '';
 
   document.getElementById('current-meta').textContent = `${loc.name} (${loc.alt} m s.l.m.) · Aggiornato alle ${updateTime}${stationInfo}`;
+  const corrNote = correction?.applied ? ` · temperature corrette con la stazione ARPA ${correction.station}` : '';
+  const forecastInfo = document.getElementById('forecast-info');
+  if (forecastInfo) {
+    forecastInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH per i primi 5 giorni, poi modello Open-Meteo' + corrNote +
+      ' · % con la goccia = probabilità di pioggia';
+  }
+  const hourlyInfo = document.getElementById('hourly-info');
+  if (hourlyInfo) {
+    hourlyInfo.textContent = 'Fonte: MeteoSvizzera ICON-CH1 (griglia 1 km)' + corrNote +
+      ' · % con la goccia = probabilità di pioggia';
+  }
   document.getElementById('current-icon-wrap').innerHTML = `<i data-lucide="${wmo.icon}" class="w-9 h-9 sm:w-11 sm:h-11"></i>`;
 
   document.getElementById('stat-humidity').textContent = `${cur.relative_humidity_2m}%`;

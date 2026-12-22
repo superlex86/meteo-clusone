@@ -1,7 +1,15 @@
 // arpaT / arpaP: id sensori ARPA Lombardia (temperatura / precipitazione), verificati sul
 // registro stazioni https://www.dati.lombardia.it/d/nf78-nj6b. arpaName: stazione mostrata in app.
-const ARPA_CLUSONE = { arpaT: '14367', arpaP: '14384', arpaName: 'Clusone SP 671 (564 m)' };
-const ARPA_CASTIONE = { arpaT: '9003', arpaP: '9092', arpaName: 'Castione della Presolana (1180 m)' };
+// arpaLat / arpaLon / arpaAlt: posizione della stazione, usata per misurare l'errore del modello
+// proprio dove sta il sensore (correzione locale delle previsioni di temperatura).
+const ARPA_CLUSONE = {
+  arpaT: '14367', arpaP: '14384', arpaName: 'Clusone SP 671 (564 m)',
+  arpaLat: 45.88095, arpaLon: 9.93314, arpaAlt: 564
+};
+const ARPA_CASTIONE = {
+  arpaT: '9003', arpaP: '9092', arpaName: 'Castione della Presolana (1180 m)',
+  arpaLat: 45.92846, arpaLon: 10.06333, arpaAlt: 1180
+};
 
 const LOCATIONS = [
   { id: 'clusone', name: 'Clusone', alt: 648, lat: 45.8861, lon: 9.9482, ...ARPA_CLUSONE },

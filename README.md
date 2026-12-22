@@ -37,6 +37,7 @@ Il **codice sorgente** di questo progetto è rilasciato sotto **Licenza MIT** (v
 | Fonte | Utilizzo | Licenza / Termini |
 | :--- | :--- | :--- |
 | **[Open-Meteo](https://open-meteo.com/)** | Modelli previsionali (attuali, 24h, 7gg) | Dati sotto **CC BY 4.0**, piano gratuito per uso **non commerciale** |
+| **[MeteoSvizzera](https://www.meteoswiss.admin.ch/)** (via Open-Meteo) | Modello ICON-CH1/CH2 per i primi 5 giorni; temperature corrette dall'app con le stazioni ARPA | **CC BY 4.0**, uso commerciale ammesso; citare "Fonte: MeteoSvizzera" senza far intendere un sostegno di MeteoSvizzera |
 | **[RainViewer](https://www.rainviewer.com/)** | Layer radar precipitazioni | API pubblica gratuita con **attribuzione obbligatoria** |
 | **[ARPA Lombardia (Open Data)](https://www.dati.lombardia.it/)** | Rilevazioni a terra (`647i-nhxk`, filtri `VA` e `-9999`) | **CC BY 4.0** |
 | **[OpenStreetMap](https://www.openstreetmap.org/copyright)** | Mappa base | **ODbL** (Open Database License) |
