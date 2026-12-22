@@ -1,9 +1,10 @@
 // arpaT / arpaP: id sensori ARPA Lombardia (temperatura / precipitazione), verificati sul
 // registro stazioni https://www.dati.lombardia.it/d/nf78-nj6b. arpaName: stazione mostrata in app.
+// arpaRad: sensore di radiazione solare globale (solo Clusone), usato di giorno per stimare le nubi.
 // arpaLat / arpaLon / arpaAlt: posizione della stazione, usata per misurare l'errore del modello
 // proprio dove sta il sensore (correzione locale delle previsioni di temperatura).
 const ARPA_CLUSONE = {
-  arpaT: '14367', arpaP: '14384', arpaName: 'Clusone SP 671 (564 m)',
+  arpaT: '14367', arpaP: '14384', arpaRad: '14385', arpaName: 'Clusone SP 671 (564 m)',
   arpaLat: 45.88095, arpaLon: 9.93314, arpaAlt: 564
 };
 const ARPA_CASTIONE = {

@@ -92,8 +92,8 @@ async function fetchWeather(loc, forceRefresh = false) {
   errorBox.classList.add('hidden');
 
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&elevation=${loc.alt}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_gusts_10m` +
-    `&hourly=temperature_2m,precipitation_probability,weather_code,snowfall,freezing_level_height` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high` +
+    `&hourly=temperature_2m,precipitation_probability,weather_code,snowfall,freezing_level_height,cloud_cover_low,cloud_cover_mid` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum` +
     `&models=${FORECAST_MODELS.join(',')}&timezone=Europe%2FRome&forecast_days=7`;
 
@@ -288,9 +288,10 @@ async function fetchArpa(loc) {
   if (!loc.arpaT) return null;
   const arpa = { station: loc.arpaName || null };
 
-  const [tRes, pRes] = await Promise.allSettled([
+  const [tRes, pRes, radRes] = await Promise.allSettled([
     fetchArpaRows(loc.arpaT, 6),
-    loc.arpaP ? fetchArpaRows(loc.arpaP, 144) : Promise.resolve([])
+    loc.arpaP ? fetchArpaRows(loc.arpaP, 144) : Promise.resolve([]),
+    loc.arpaRad ? fetchArpaRows(loc.arpaRad, 3) : Promise.resolve([])
   ]);
 
   if (tRes.status === 'fulfilled' && tRes.value.length > 0) {
@@ -309,7 +310,70 @@ async function fetchArpa(loc) {
     arpa.rain24h = sumSince(24 * 60);
   }
 
-  return (arpa.temp !== undefined || arpa.rainTime !== undefined) ? arpa : null;
+  // Radiazione: media degli ultimi 30 minuti confrontata con quella a cielo sereno
+  if (radRes.status === 'fulfilled' && radRes.value.length > 0) {
+    const rows = radRes.value;
+    const mid = rows.reduce((a, r) => a + r.time, 0) / rows.length - 5 * 60000; // centro degli intervalli
+    const measured = rows.reduce((a, r) => a + r.value, 0) / rows.length;
+    const elev = solarElevation(new Date(mid), loc.arpaLat ?? loc.lat, loc.arpaLon ?? loc.lon);
+    if (elev >= SKY_MIN_SUN_ELEV) {
+      arpa.skyIndex = measured / clearSkyRadiation(elev);
+      arpa.radTime = rows[0].time;
+    }
+  }
+
+  return (arpa.temp !== undefined || arpa.rainTime !== undefined || arpa.skyIndex !== undefined) ? arpa : null;
+}
+
+// ---------------------------------------------------------------------------
+// Cielo: descrizioni più fini dei 4 livelli WMO (0 sereno ... 3 coperto)
+// 1. Dal modello: se è "coperto" ma le nubi basse sono poche, il cielo è velato da nubi
+//    medio-alte e da terra sembra molto meno grigio.
+// 2. Di giorno, dal sensore di radiazione ARPA: indice = sole misurato / sole a cielo sereno.
+//    Verificato a Clusone (20/11-20/12/2026): nelle giornate serene l'indice è 1,0-1,1
+//    con il sole sopra i 12 gradi, nei giorni coperti 0,1-0,3.
+const SKY_MIN_SUN_ELEV = 12;
+const SKY_LABELS = {
+  sunny: { label: 'Soleggiato', icon: 'sun' },
+  hazy: { label: 'Sole velato', icon: 'cloud-sun' },
+  cloudy: { label: 'Nuvoloso', icon: 'cloud' },
+  overcast: { label: 'Coperto', icon: 'cloud' },
+  veiled: { label: 'Cielo velato (nubi alte)', icon: 'cloud-sun' },
+  midHigh: { label: 'Nuvoloso, nubi medio-alte', icon: 'cloud' }
+};
+
+function solarElevation(date, lat, lon) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const n = Math.floor((date.getTime() - start) / 86400000);
+  const rad = Math.PI / 180;
+  const decl = 23.44 * Math.sin(rad * 360 / 365 * (n - 81));
+  const b = rad * 360 / 365 * (n - 81);
+  const eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
+  const solarTime = date.getUTCHours() + date.getUTCMinutes() / 60 + lon / 15 + eot / 60;
+  const ha = 15 * (solarTime - 12);
+  const sinEl = Math.sin(lat * rad) * Math.sin(decl * rad) + Math.cos(lat * rad) * Math.cos(decl * rad) * Math.cos(ha * rad);
+  return Math.asin(sinEl) / rad;
+}
+
+// Modello di Haurwitz: radiazione globale a cielo sereno (W/m²)
+function clearSkyRadiation(elevDeg) {
+  const cz = Math.sin(elevDeg * Math.PI / 180);
+  return cz > 0 ? 1098 * cz * Math.exp(-0.057 / cz) : 0;
+}
+
+// Solo per i codici senza fenomeni (0-3); nebbia, pioggia e neve restano quelli del modello.
+function refineSkyFromModel(code, low, mid) {
+  if (code !== 3 || low === null || low === undefined) return null;
+  if (low < 30 && (mid ?? 100) < 50) return SKY_LABELS.veiled;
+  if (low < 50) return SKY_LABELS.midHigh;
+  return SKY_LABELS.overcast;
+}
+
+function skyFromRadiation(index) {
+  if (index >= 0.85) return SKY_LABELS.sunny;
+  if (index >= 0.6) return SKY_LABELS.hazy;
+  if (index >= 0.3) return SKY_LABELS.cloudy;
+  return SKY_LABELS.overcast;
 }
 
 function isArpaFresh(time) {
@@ -344,6 +408,17 @@ function renderCurrent(cur, loc, arpa = null, timestamp = Date.now(), correction
     rainCorrected = true;
   }
 
+  // Cielo senza fenomeni: prima la stima più fine del modello, poi (di giorno) il sole misurato
+  const skyCode = rainCorrected ? 3 : cur.weather_code;
+  let skyMeasured = false;
+  if (skyCode <= 3) {
+    wmo = refineSkyFromModel(skyCode, cur.cloud_cover_low, cur.cloud_cover_mid) || wmo;
+    if (arpa && arpa.skyIndex !== undefined && isArpaFresh(arpa.radTime)) {
+      wmo = skyFromRadiation(arpa.skyIndex);
+      skyMeasured = true;
+    }
+  }
+
   // Temperatura: preferiamo il dato misurato da ARPA se recente
   let displayTemp = Math.round(cur.temperature_2m);
   const tempFresh = arpa && arpa.temp !== undefined && isArpaFresh(arpa.tempTime);
@@ -353,10 +428,11 @@ function renderCurrent(cur, loc, arpa = null, timestamp = Date.now(), correction
     (tempFresh ? badge(`ARPA ${formatClock(arpa.tempTime)}`) : '');
   document.getElementById('current-feels').textContent = `Percepita ${Math.round(cur.apparent_temperature)}°`;
   document.getElementById('current-desc').innerHTML = wmo.label +
-    (rainCorrected ? ` <span class="text-xs text-slate-500 dark:text-slate-400">(niente pioggia al pluviometro ARPA)</span>` : '');
+    (rainCorrected ? ` <span class="text-xs text-slate-500 dark:text-slate-400">(niente pioggia al pluviometro ARPA)</span>` : '') +
+    (skyMeasured ? ` <span class="text-xs text-slate-500 dark:text-slate-400">(sole misurato da ARPA alle ${formatClock(arpa.radTime)})</span>` : '');
 
   const updateTime = formatClock(timestamp);
-  const stationInfo = (tempFresh || rainFresh) && arpa.station ? ` · Stazione ARPA: ${arpa.station}` : '';
+  const stationInfo = (tempFresh || rainFresh || skyMeasured) && arpa.station ? ` · Stazione ARPA: ${arpa.station}` : '';
 
   document.getElementById('current-meta').textContent = `${loc.name} (${loc.alt} m s.l.m.) · Aggiornato alle ${updateTime}${stationInfo}`;
   const corrNote = correction?.applied ? ` · temperature corrette con la stazione ARPA ${correction.station}` : '';
@@ -399,7 +475,8 @@ function renderHourly(hourly) {
 
   for (let i = startIndex; i < Math.min(startIndex + 24, hourly.time.length); i++) {
     const timeStr = new Date(hourly.time[i]).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    const wmo = getWmo(hourly.weather_code[i]);
+    const wmo = refineSkyFromModel(hourly.weather_code[i], hourly.cloud_cover_low?.[i], hourly.cloud_cover_mid?.[i]) ||
+      getWmo(hourly.weather_code[i]);
     const temp = Math.round(hourly.temperature_2m[i]);
     const prob = hourly.precipitation_probability[i] ?? 0;
     const snow = hourly.snowfall[i] ?? 0;
