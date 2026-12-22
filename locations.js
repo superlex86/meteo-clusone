@@ -17,13 +17,13 @@ const ARPA_CASTIONE = {
 // località a 7-10 km di distanza peggiorava la previsione (es. Casnigo 1,02 -> 1,22 °C).
 const LOCATIONS = [
   { id: 'clusone', name: 'Clusone', alt: 648, lat: 45.8861, lon: 9.9482, ...ARPA_CLUSONE, correctTemp: true },
-  { id: 'rovetta', name: 'Rovetta', alt: 658, lat: 45.8936, lon: 9.9834, ...ARPA_CLUSONE },
+  { id: 'rovetta', name: 'Rovetta', alt: 658, lat: 45.8936, lon: 9.9834 },
   { id: 'castione', name: 'Castione della Presolana', alt: 870, lat: 45.9154, lon: 10.0626, ...ARPA_CASTIONE, correctTemp: true },
-  { id: 'fino', name: 'Fino del Monte', alt: 662, lat: 45.8926, lon: 9.9961, ...ARPA_CLUSONE },
-  { id: 'onore', name: 'Onore', alt: 700, lat: 45.8907, lon: 10.0116, ...ARPA_CLUSONE },
-  { id: 'songavazzo', name: 'Songavazzo', alt: 640, lat: 45.8809, lon: 10.0028, ...ARPA_CLUSONE },
-  { id: 'cerete', name: 'Cerete', alt: 612, lat: 45.8686, lon: 9.9958, ...ARPA_CLUSONE },
-  { id: 'parre', name: 'Parre', alt: 650, lat: 45.8758, lon: 9.8939, ...ARPA_CLUSONE },
-  { id: 'ardesio', name: 'Ardesio', alt: 608, lat: 45.9378, lon: 9.9306, ...ARPA_CLUSONE },
-  { id: 'pora', name: 'Monte Pora', alt: 1400, lat: 45.8878, lon: 10.0886, ...ARPA_CASTIONE }
+  { id: 'fino', name: 'Fino del Monte', alt: 662, lat: 45.8926, lon: 9.9961 },
+  { id: 'onore', name: 'Onore', alt: 700, lat: 45.8907, lon: 10.0116 },
+  { id: 'songavazzo', name: 'Songavazzo', alt: 640, lat: 45.8809, lon: 10.0028 },
+  { id: 'cerete', name: 'Cerete', alt: 612, lat: 45.8686, lon: 9.9958 },
+  { id: 'parre', name: 'Parre', alt: 650, lat: 45.8758, lon: 9.8939 },
+  { id: 'ardesio', name: 'Ardesio', alt: 608, lat: 45.9378, lon: 9.9306 },
+  { id: 'pora', name: 'Monte Pora', alt: 1400, lat: 45.8878, lon: 10.0886 }
 ];

@@ -1,6 +1,6 @@
 // Incrementa VERSION a ogni rilascio: forza il ricaricamento della cache
 // e la rimozione di quella vecchia sui dispositivi già installati.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const APP_CACHE = `meteo-clusone-app-${VERSION}`;
 const CDN_CACHE = `meteo-clusone-cdn-${VERSION}`;
 
