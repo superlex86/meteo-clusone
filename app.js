@@ -179,7 +179,7 @@ const CORR_MIN_SAMPLES = 5;
 const CORR_MAX = 5;
 
 async function computeLocalCorrection(loc) {
-  if (!loc.arpaT || loc.arpaLat === undefined) return null;
+  if (!loc.correctTemp || !loc.arpaT || loc.arpaLat === undefined) return null;
   const since = new Date(Date.now() - CORR_DAYS * 86400000 + 3600000); // ARPA: ora solare (UTC+1)
   const sinceStr = since.toISOString().slice(0, 19);
   const query = new URLSearchParams({

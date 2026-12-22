@@ -11,10 +11,13 @@ const ARPA_CASTIONE = {
   arpaLat: 45.92846, arpaLon: 10.06333, arpaAlt: 1180
 };
 
+// correctTemp: corregge la temperatura prevista con l'errore misurato alla stazione ARPA.
+// Solo dove il paese è vicino alla stazione: nelle prove, l'errore di una stazione applicato a
+// località a 7-10 km di distanza peggiorava la previsione (es. Casnigo 1,02 -> 1,22 °C).
 const LOCATIONS = [
-  { id: 'clusone', name: 'Clusone', alt: 648, lat: 45.8861, lon: 9.9482, ...ARPA_CLUSONE },
+  { id: 'clusone', name: 'Clusone', alt: 648, lat: 45.8861, lon: 9.9482, ...ARPA_CLUSONE, correctTemp: true },
   { id: 'rovetta', name: 'Rovetta', alt: 658, lat: 45.8936, lon: 9.9834, ...ARPA_CLUSONE },
-  { id: 'castione', name: 'Castione della Presolana', alt: 870, lat: 45.9154, lon: 10.0626, ...ARPA_CASTIONE },
+  { id: 'castione', name: 'Castione della Presolana', alt: 870, lat: 45.9154, lon: 10.0626, ...ARPA_CASTIONE, correctTemp: true },
   { id: 'fino', name: 'Fino del Monte', alt: 662, lat: 45.8926, lon: 9.9961, ...ARPA_CLUSONE },
   { id: 'onore', name: 'Onore', alt: 700, lat: 45.8907, lon: 10.0116, ...ARPA_CLUSONE },
   { id: 'songavazzo', name: 'Songavazzo', alt: 640, lat: 45.8809, lon: 10.0028, ...ARPA_CLUSONE },
