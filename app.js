@@ -307,6 +307,11 @@ function updateMapMarker(loc) {
 let radarLayers = [];
 let radarTimeIndex = 0;
 let radarInterval = null;
+let radarLastLoad = 0;
+
+// RainViewer (dal 2026) serve tile solo fino allo zoom 7 e aggiorna i dati ogni 10 minuti
+const RADAR_MAX_NATIVE_ZOOM = 7;
+const RADAR_REFRESH_MS = 10 * 60 * 1000;
 
 async function loadRadar() {
   try {
@@ -315,12 +320,13 @@ async function loadRadar() {
     const data = await res.json();
     const past = data.radar?.past;
     if (!past || past.length === 0) return;
+    radarLastLoad = Date.now();
 
     // Prendiamo gli ultimi 12 frame (circa 2 ore) per l'animazione
     const frames = past.slice(-12);
     
     // Rimuoviamo vecchi layer
-    radarLayers.forEach(l => map.removeLayer(l));
+    radarLayers.forEach(l => map.removeLayer(l.layer));
     radarLayers = [];
     clearInterval(radarInterval);
 
@@ -328,8 +334,9 @@ async function loadRadar() {
     frames.forEach((frame, idx) => {
       const radarUrl = `${data.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
       const layer = L.tileLayer(radarUrl, { 
-        opacity: 0, 
-        zIndex: 10 + idx 
+        opacity: 0,
+        zIndex: 10 + idx,
+        maxNativeZoom: RADAR_MAX_NATIVE_ZOOM
       });
       radarLayers.push({
         layer: layer,
@@ -347,6 +354,17 @@ async function loadRadar() {
     console.error('Radar error:', e);
   }
 }
+
+// Auto-refresh del radar: ogni 10 minuti con la pagina visibile, e al ritorno sulla scheda se i dati sono vecchi
+setInterval(() => {
+  if (map && document.visibilityState === 'visible') loadRadar();
+}, RADAR_REFRESH_MS);
+
+document.addEventListener('visibilitychange', () => {
+  if (map && document.visibilityState === 'visible' && Date.now() - radarLastLoad >= RADAR_REFRESH_MS) {
+    loadRadar();
+  }
+});
 
 function animateRadar() {
   if (radarLayers.length === 0) return;
