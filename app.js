@@ -665,6 +665,7 @@ if ('serviceWorker' in navigator) {
 
 // Boot
 document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('app-version').textContent = `Versione ${APP_VERSION}`;
   initTheme();
   const savedLocId = localStorage.getItem('meteo_location');
   const found = LOCATIONS.find(l => l.id === savedLocId);

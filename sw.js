@@ -1,13 +1,18 @@
+// Importa la singola sorgente della versione dell'app.
+importScripts('./app-config.js');
+
+const VERSION = APP_VERSION;
+
 // Incrementa VERSION a ogni rilascio: forza il ricaricamento della cache
 // e la rimozione di quella vecchia sui dispositivi già installati.
-const VERSION = 'v7';
-const APP_CACHE = `meteo-clusone-app-${VERSION}`;
-const CDN_CACHE = `meteo-clusone-cdn-${VERSION}`;
+const APP_CACHE = `meteo-clusone-app-v${VERSION}`;
+const CDN_CACHE = `meteo-clusone-cdn-v${VERSION}`;
 
 const APP_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './app-config.js',
   './locations.js',
   './app.js',
   './manifest.json',

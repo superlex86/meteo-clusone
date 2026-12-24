@@ -16,6 +16,7 @@ Web app meteo leggera, open source e installabile come **PWA** (Progressive Web 
 ├── index.html       # Struttura principale della web app
 ├── style.css        # Stili personalizzati e fix dark mode
 ├── locations.js     # Coordinate e altitudini delle località
+├── app-config.js    # Versione dell'app condivisa con PWA e footer
 ├── app.js           # Logica API, rendering meteo e radar
 ├── manifest.json    # Configurazione PWA
 ├── sw.js            # Service Worker per la cache dei file statici
