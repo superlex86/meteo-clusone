@@ -18,3 +18,46 @@
 .dark .leaflet-control-attribution a {
   color: #38bdf8 !important;
 }
+
+.leaflet-control-radar-fullscreen button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: #0f172a;
+  cursor: pointer;
+}
+.leaflet-control-radar-fullscreen button:hover {
+  background: #f4f4f5;
+}
+.leaflet-control-radar-fullscreen button:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+.leaflet-control-radar-fullscreen svg {
+  width: 16px;
+  height: 16px;
+}
+.leaflet-control-radar-fullscreen [hidden] {
+  display: none;
+}
+
+#radar-map:fullscreen,
+#radar-map.radar-map-fallback-fullscreen {
+  position: fixed !important;
+  inset: 0;
+  z-index: 9999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+body.radar-fullscreen-active {
+  overflow: hidden;
+}

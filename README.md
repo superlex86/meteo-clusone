@@ -7,7 +7,7 @@ Web app meteo leggera, open source e installabile come **PWA** (Progressive Web 
 ## Funzionalità principali
 - **13 località preconfigurate:** Clusone, Rovetta, San Lorenzo di Rovetta, Fino del Monte, Onore, Songavazzo, Cerete, Castione della Presolana, Monte Pora, Piario, Villa d'Ogna, Parre e Ardesio (con salvataggio dell'ultima scelta).
 - **Dati meteo in tempo reale** tramite [Open-Meteo API](https://open-meteo.com/) (con quota `elevation`, raffiche, neve e zero termico) e integrazione delle stazioni locali **ARPA Lombardia** (`647i-nhxk`) per temperatura e pioggia reali quando disponibili.
-- **Radar precipitazioni live** basato su [Leaflet](https://leafletjs.com/) e [RainViewer API](https://www.rainviewer.com/).
+- **Radar precipitazioni live** basato su [Leaflet](https://leafletjs.com/) e [RainViewer API](https://www.rainviewer.com/), espandibile a schermo intero dai controlli della mappa.
 - **Tema chiaro/scuro** automatico o manuale.
 - **Pronta per GitHub Pages e PWA** (include `manifest.json`, `sw.js` e icona SVG).
 

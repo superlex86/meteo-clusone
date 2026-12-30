@@ -35,6 +35,9 @@ let currentLocation = LOCATIONS[0];
 let map = null;
 let radarLayer = null;
 let locationMarker = null;
+let radarFullscreenButton = null;
+
+const RADAR_FULLSCREEN_FALLBACK_CLASS = 'radar-map-fallback-fullscreen';
 
 // Theme initialization
 function initTheme() {
@@ -548,6 +551,32 @@ function renderDaily(daily) {
 // Initialize Leaflet map + RainViewer radar
 function initMap(loc) {
   map = L.map('radar-map', { zoomControl: true }).setView([loc.lat, loc.lon], 10);
+  const fullscreenControl = L.control({ position: 'topleft' });
+  fullscreenControl.onAdd = () => {
+    const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control-radar-fullscreen');
+    const button = L.DomUtil.create('button', '', container);
+    button.type = 'button';
+    button.title = 'Apri il radar a schermo intero';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', 'false');
+    button.innerHTML = `
+      <span data-radar-fullscreen-enter aria-hidden="true"><i data-lucide="maximize-2"></i></span>
+      <span data-radar-fullscreen-exit aria-hidden="true" hidden><i data-lucide="minimize-2"></i></span>
+    `;
+    L.DomEvent.disableClickPropagation(container);
+    L.DomEvent.on(button, 'click', toggleRadarFullscreen);
+    radarFullscreenButton = button;
+    return container;
+  };
+  fullscreenControl.addTo(map);
+  document.addEventListener('fullscreenchange', updateRadarFullscreenControl);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && map.getContainer().classList.contains(RADAR_FULLSCREEN_FALLBACK_CLASS)) {
+      map.getContainer().classList.remove(RADAR_FULLSCREEN_FALLBACK_CLASS);
+      updateRadarFullscreenControl();
+    }
+  });
+
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap'
   }).addTo(map);
@@ -562,6 +591,49 @@ function initMap(loc) {
   }).addTo(map).bindPopup(`<strong>${loc.name}</strong><br>${loc.alt} m s.l.m.`);
 
   loadRadar();
+}
+
+function updateRadarFullscreenControl() {
+  const container = map.getContainer();
+  const isFullscreen = document.fullscreenElement === container
+    || container.classList.contains(RADAR_FULLSCREEN_FALLBACK_CLASS);
+  document.body.classList.toggle('radar-fullscreen-active', isFullscreen);
+
+  if (radarFullscreenButton) {
+    const enterIcon = radarFullscreenButton.querySelector('[data-radar-fullscreen-enter]');
+    const exitIcon = radarFullscreenButton.querySelector('[data-radar-fullscreen-exit]');
+    const label = isFullscreen ? 'Esci dallo schermo intero' : 'Apri il radar a schermo intero';
+    enterIcon.hidden = isFullscreen;
+    exitIcon.hidden = !isFullscreen;
+    radarFullscreenButton.title = label;
+    radarFullscreenButton.setAttribute('aria-label', label);
+    radarFullscreenButton.setAttribute('aria-pressed', String(isFullscreen));
+  }
+
+  requestAnimationFrame(() => map.invalidateSize());
+}
+
+async function toggleRadarFullscreen() {
+  const container = map.getContainer();
+  try {
+    if (document.fullscreenElement === container) {
+      await document.exitFullscreen();
+    } else if (container.classList.contains(RADAR_FULLSCREEN_FALLBACK_CLASS)) {
+      container.classList.remove(RADAR_FULLSCREEN_FALLBACK_CLASS);
+      updateRadarFullscreenControl();
+    } else if (document.fullscreenEnabled && typeof container.requestFullscreen === 'function') {
+      await container.requestFullscreen();
+    } else {
+      container.classList.add(RADAR_FULLSCREEN_FALLBACK_CLASS);
+      updateRadarFullscreenControl();
+    }
+  } catch (error) {
+    console.error('Radar fullscreen error:', error);
+    if (!document.fullscreenElement) {
+      container.classList.add(RADAR_FULLSCREEN_FALLBACK_CLASS);
+      updateRadarFullscreenControl();
+    }
+  }
 }
 
 function updateMapMarker(loc) {
