@@ -14,13 +14,20 @@ Web app meteo leggera, open source e installabile come **PWA** (Progressive Web 
 ## Struttura del repository
 ```text
 ├── index.html       # Struttura principale della web app
-├── style.css        # Stili personalizzati e fix dark mode
-├── locations.js     # Coordinate e altitudini delle località
-├── app-config.js    # Versione dell'app condivisa con PWA e footer
-├── app.js           # Logica API, rendering meteo e radar
+├── css/
+│   └── style.css    # Stili personalizzati e fix dark mode
+├── js/
+│   ├── locations.js # Coordinate e altitudini delle località
+│   ├── app-config.js # Versione dell'app condivisa con PWA e footer
+│   ├── app.js       # Logica API, rendering meteo e radar
+│   └── sw.js        # Logica del service worker
+├── icons/
+│   ├── icon.svg
+│   ├── apple-touch-icon-180.png
+│   ├── icon-192.png
+│   └── icon-512.png
 ├── manifest.json    # Configurazione PWA
-├── sw.js            # Service Worker per la cache dei file statici
-├── icon.svg         # Icona dell'app
+├── sw.js            # Loader root: mantiene lo scope PWA e carica js/sw.js
 ├── LICENSE          # Licenza MIT (codice sorgente)
 └── README.md        # Documentazione, fonti e disclaimer
 ```
