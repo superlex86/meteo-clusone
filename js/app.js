@@ -393,7 +393,7 @@ const WMO_RAIN_CODES = new Set([51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82, 95, 
 function renderAll(data, loc, timestamp = Date.now()) {
   renderCurrent(data.current, loc, data.arpa, timestamp, data.correction);
   renderHourly(data.hourly);
-  renderDaily(data.daily);
+  renderDaily(data.daily, data.hourly);
   lucide.createIcons();
 }
 
@@ -509,7 +509,19 @@ function renderHourly(hourly) {
   }
 }
 
-function renderDaily(daily) {
+function minimumSnowFreezingLevel(hourly, dateStr) {
+  if (!hourly?.time) return null;
+
+  const levels = hourly.time.flatMap((time, i) => {
+    if (!time.startsWith(dateStr) || (hourly.snowfall?.[i] ?? 0) <= 0) return [];
+    const level = hourly.freezing_level_height?.[i];
+    return level !== null && level !== undefined && Number.isFinite(level) ? [level] : [];
+  });
+
+  return levels.length ? Math.min(...levels) : null;
+}
+
+function renderDaily(daily, hourly) {
   const container = document.getElementById('daily-list');
   container.innerHTML = '';
 
@@ -521,13 +533,17 @@ function renderDaily(daily) {
     const tMax = Math.round(daily.temperature_2m_max[idx]);
     const prob = daily.precipitation_probability_max[idx] ?? 0;
     const snowSum = daily.snowfall_sum[idx] ?? 0;
+    const snowLevel = minimumSnowFreezingLevel(hourly, dateStr);
 
     const row = document.createElement('div');
     row.className = 'flex items-center justify-between py-2.5 text-sm';
     
     let snowIcon = '';
     if (snowSum > 0) {
-      snowIcon = `<span class="ml-1 text-[10px] text-blue-500 font-bold">(${Math.round(snowSum)}cm)</span>`;
+      const levelLabel = snowLevel !== null
+        ? ` · ❄️${Math.round(snowLevel)}m`
+        : '';
+      snowIcon = `<span class="ml-1 text-[10px] text-blue-500 font-bold" title="Neve prevista${snowLevel !== null ? ' · quota minima nelle ore nevose' : ''}">(${Math.round(snowSum)}cm${levelLabel})</span>`;
     }
 
     row.innerHTML = `
